@@ -1,0 +1,15 @@
+{
+  "name": "내륙운송료 조회기 — AMK 로지스틱스",
+  "short_name": "내륙운송료",
+  "description": "2026년 화물자동차 안전운임 고시 기준, 지역별 컨테이너 내륙운송료 조회",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F8FB",
+  "theme_color": "#0A2346",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
