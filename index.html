@@ -350,6 +350,33 @@
     accent-color: var(--navy-royal);
   }
 
+  .bk-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .bk-title { font-size: 13.5px; font-weight: 800; }
+  .dl-btn {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--navy-royal);
+    color: #fff;
+    cursor: pointer;
+  }
+  .dl-btn:hover { filter: brightness(1.12); }
+  .dl-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .bk-ref {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
   .bk-wrap { overflow-x: auto; }
   .bk-table {
     width: 100%;
@@ -487,19 +514,29 @@
           <label for="waitMin">총 대기 시간 (분)</label>
           <input id="waitMin" type="number" min="0" step="10" placeholder="예: 90" />
         </div>
+        <div>
+          <label for="detourKm">우회 추가거리 (km, 편도)</label>
+          <input id="detourKm" type="number" min="0" step="1" placeholder="교량 통제 등으로 우회 시" />
+        </div>
         <div class="opt-check">
           <label><input type="checkbox" id="bobtail" /> 밥테일 운송 — 샤시 장치 후 트랙터 추가 1왕복 (왕복운임 +100%)</label>
         </div>
       </div>
     </div>
 
-    <div class="bk-wrap">
-      <table class="bk-table">
-        <thead>
-          <tr><th>항목</th><th>40FT (원)</th><th>20FT (원)</th></tr>
-        </thead>
-        <tbody id="bkBody"></tbody>
-      </table>
+    <div>
+      <div class="bk-head">
+        <span class="bk-title">예상 비용 내역</span>
+        <button type="button" id="xlsxBtn" class="dl-btn">⬇ 엑셀 다운로드</button>
+      </div>
+      <div class="bk-wrap">
+        <table class="bk-table">
+          <thead>
+            <tr><th>항목</th><th>40FT (원)</th><th>20FT (원)</th></tr>
+          </thead>
+          <tbody id="bkBody"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 </main>
@@ -630,11 +667,13 @@
   }
 
   var currentFares = null;
+  var currentRegion = null;
 
   function showResult(idx) {
     var r = regions[idx];
     var f = ports[portSel.value][idx];
     currentFares = f;
+    currentRegion = r;
     document.getElementById('locCrumb').innerHTML =
       r[0] + '<span class="sep">›</span>' + r[1] + '<span class="sep">›</span>' + r[2];
     document.getElementById('distChip').textContent = '구간거리 ' + f[0] + 'km';
@@ -664,11 +703,12 @@
   function calcSize(base, is40) {
     var pctItems = [];
     var dg = parseFloat(document.getElementById('dgSel').value) || 0;
-    if (dg > 0) pctItems.push({ name: '위험물 할증', p: dg });
+    if (dg > 0) pctItems.push({ name: '위험물 할증', p: dg, ref: '부대조항 23조 파목' });
     var w = parseFloat(document.getElementById('cargoW').value);
     var thr = is40 ? 23 : 20;
     if (!isNaN(w) && w > thr) {
-      pctItems.push({ name: '중량물 할증 (' + w + '톤)', p: Math.ceil(w - thr) * 10 });
+      pctItems.push({ name: '중량물 할증 (' + w + '톤)', p: Math.ceil(w - thr) * 10,
+                      ref: '부대조항 23조 가목 · 40FT 23톤/20FT 20톤 초과 매 1톤당 +10%' });
     }
     pctItems.sort(function (a, b) { return b.p - a.p; });
     pctItems = pctItems.slice(0, 3);
@@ -677,11 +717,13 @@
     pctItems.forEach(function (it, i) {
       var eff = (i === 0) ? it.p : it.p * 0.5;
       var label = it.name + ' +' + it.p + '%' + (i > 0 ? ' (합산규칙 50% 적용)' : '');
-      lines.push({ name: label, amt: Math.round(base * eff / 100) });
+      var ref = it.ref + (i > 0 ? ' · 22조 합산규칙' : '');
+      lines.push({ name: label, ref: ref, amt: Math.round(base * eff / 100) });
     });
 
     if (document.getElementById('bobtail').checked) {
-      lines.push({ name: '밥테일 (트랙터 추가 1왕복 +100%)', amt: base });
+      lines.push({ name: '밥테일 (트랙터 추가 1왕복 +100%)',
+                   ref: '부대조항 12조 · 1회 왕복 시 왕복운임의 100%', amt: base });
     }
 
     var place = document.getElementById('waitPlace').value;
@@ -689,12 +731,25 @@
     if (place !== 'none' && wm > 0) {
       var free = (place === 'port') ? 60 : (is40 ? 150 : 120);
       var over = wm - free;
+      var waitRef = '부대조항 24조 · 무료 ' + (place === 'port' ? '1시간(부두)' : (is40 ? '2시간30분(문전·40FT)' : '2시간(문전·20FT)')) + ' 초과 시 30분당 20,000원';
       if (over > 0) {
         var blocks = Math.ceil(over / 30);
-        lines.push({ name: '대기료 (초과 ' + over + '분 → 30분×' + blocks + ')', amt: blocks * 20000 });
+        lines.push({ name: '대기료 (초과 ' + over + '분 → 30분×' + blocks + ')', ref: waitRef, amt: blocks * 20000 });
       } else {
-        lines.push({ name: '대기료 (무료시간 이내)', amt: 0 });
+        lines.push({ name: '대기료 (무료시간 이내)', ref: waitRef, amt: 0 });
       }
+    }
+
+    // 우회료: 고시에는 우회 규정이 없어 구간거리 대비 거리 비례로 추정한 참고값.
+    // (건설 품셈의 '24톤 덤프트럭 우회료'는 토목공사 토사운반 기준이라 컨테이너 운송엔 부적용)
+    var dk = parseFloat(document.getElementById('detourKm').value) || 0;
+    var dist = currentFares ? currentFares[0] : 0;
+    if (dk > 0 && dist > 0) {
+      lines.push({
+        name: '우회 운행 (편도 +' + dk + 'km)',
+        ref: '고시 미규정 · 구간거리 ' + dist + 'km 대비 거리 비례 추정(참고용)',
+        amt: Math.round(base * dk / dist),
+      });
     }
 
     var total = base;
@@ -702,18 +757,27 @@
     return { lines: lines, total: total };
   }
 
+  var lastCalc = null;
+
   function recompute() {
     if (!currentFares) return;
     var base40 = currentFares[3], base20 = currentFares[6];
     var s40 = calcSize(base40, true), s20 = calcSize(base20, false);
     var body = document.getElementById('bkBody');
     body.innerHTML = '';
+    var exportRows = [];
 
-    function addRow(name, v40, v20, cls) {
+    function addRow(name, ref, v40, v20, cls) {
       var tr = document.createElement('tr');
       if (cls) tr.className = cls;
       var td1 = document.createElement('td');
       td1.textContent = name;
+      if (ref) {
+        var refDiv = document.createElement('div');
+        refDiv.className = 'bk-ref';
+        refDiv.textContent = ref;
+        td1.appendChild(refDiv);
+      }
       var td2 = document.createElement('td');
       td2.className = 'mono';
       td2.textContent = (v40 === null) ? '—' : fmtWon(v40);
@@ -722,9 +786,10 @@
       td3.textContent = (v20 === null) ? '—' : fmtWon(v20);
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
       body.appendChild(tr);
+      exportRows.push({ name: name, ref: ref || '', v40: v40, v20: v20 });
     }
 
-    addRow('기본 운임 (안전운송운임)', base40, base20);
+    addRow('기본 운임 (안전운송운임)', '고시 별표 · 기점별 안전운송운임(화주 지급 법정 최저운임)', base40, base20);
 
     // 두 사이즈의 부대 항목명이 다를 수 있으므로 이름 기준으로 정렬해 함께 표기
     var names = [];
@@ -733,16 +798,175 @@
     names.forEach(function (n) {
       var l40 = s40.lines.filter(function (l) { return l.name === n; })[0];
       var l20 = s20.lines.filter(function (l) { return l.name === n; })[0];
-      addRow(n, l40 ? l40.amt : null, l20 ? l20.amt : null);
+      addRow(n, (l40 || l20).ref, l40 ? l40.amt : null, l20 ? l20.amt : null);
     });
 
-    addRow('최종 예상 트럭킹 비용', s40.total, s20.total, 'bk-total');
+    addRow('최종 예상 트럭킹 비용', '', s40.total, s20.total, 'bk-total');
+    lastCalc = { rows: exportRows };
   }
 
-  ['dgSel', 'cargoW', 'waitPlace', 'waitMin', 'bobtail'].forEach(function (id) {
+  ['dgSel', 'cargoW', 'waitPlace', 'waitMin', 'detourKm', 'bobtail'].forEach(function (id) {
     var el = document.getElementById(id);
     el.addEventListener('change', recompute);
     el.addEventListener('input', recompute);
+  });
+
+  // ── 엑셀(.xlsx) 클라이언트 생성 — 외부 라이브러리 없이 무압축 ZIP + SpreadsheetML ──
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(u8) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildZip(files) {
+    var enc = new TextEncoder();
+    var parts = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var nameU8 = enc.encode(f.name);
+      var data = f.data;
+      var crc = crc32(data);
+      var head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x0800, true);   // UTF-8 파일명
+      head.setUint16(8, 0, true);        // 무압축(stored)
+      head.setUint32(14, crc, true);
+      head.setUint32(18, data.length, true);
+      head.setUint32(22, data.length, true);
+      head.setUint16(26, nameU8.length, true);
+      parts.push(new Uint8Array(head.buffer), nameU8, data);
+
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, data.length, true);
+      cen.setUint32(24, data.length, true);
+      cen.setUint16(28, nameU8.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), nameU8);
+      offset += 30 + nameU8.length + data.length;
+    });
+    var cenSize = 0;
+    central.forEach(function (p) { cenSize += p.length; });
+    var eocd = new DataView(new ArrayBuffer(22));
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, files.length, true);
+    eocd.setUint16(10, files.length, true);
+    eocd.setUint32(12, cenSize, true);
+    eocd.setUint32(16, offset, true);
+    var all = parts.concat(central, [new Uint8Array(eocd.buffer)]);
+    var total = 0;
+    all.forEach(function (p) { total += p.length; });
+    var out = new Uint8Array(total);
+    var pos = 0;
+    all.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+
+  function xmlEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function colLetter(i) {
+    var s = '';
+    while (i >= 0) { s = String.fromCharCode(65 + (i % 26)) + s; i = Math.floor(i / 26) - 1; }
+    return s;
+  }
+
+  function makeXlsx(rows) {
+    var enc = new TextEncoder();
+    var sheetRows = rows.map(function (row, ri) {
+      var cells = row.map(function (v, ci) {
+        var ref = colLetter(ci) + (ri + 1);
+        if (typeof v === 'number') return '<c r="' + ref + '"><v>' + v + '</v></c>';
+        if (v === null || v === undefined || v === '') return '';
+        return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+      }).join('');
+      return '<row r="' + (ri + 1) + '">' + cells + '</row>';
+    }).join('');
+    var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<cols><col min="1" max="1" width="40" customWidth="1"/>' +
+      '<col min="2" max="2" width="52" customWidth="1"/>' +
+      '<col min="3" max="4" width="15" customWidth="1"/></cols>' +
+      '<sheetData>' + sheetRows + '</sheetData></worksheet>';
+    var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="트럭킹 예상비용" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '</Relationships>';
+    var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>';
+    var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '</Types>';
+    return buildZip([
+      { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
+      { name: '_rels/.rels', data: enc.encode(rootRels) },
+      { name: 'xl/workbook.xml', data: enc.encode(workbook) },
+      { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
+      { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) },
+    ]);
+  }
+
+  document.getElementById('xlsxBtn').addEventListener('click', function () {
+    if (!lastCalc || !currentRegion || !currentFares) {
+      alert('먼저 지역을 검색해 조회 결과를 표시해 주세요.');
+      return;
+    }
+    var now = new Date();
+    var stamp = now.getFullYear() + ('0' + (now.getMonth() + 1)).slice(-2) + ('0' + now.getDate()).slice(-2);
+    var regionFull = currentRegion[0] + ' ' + currentRegion[1] + ' ' + currentRegion[2];
+    var dirText = (direction === 'export')
+      ? regionFull + ' → ' + portSel.value
+      : portSel.value + ' → ' + regionFull;
+    var rows = [
+      ['트럭킹 예상 비용 (2026년 화물자동차 안전운임 고시 기준)', '', '', ''],
+      ['구간', dirText, '', ''],
+      ['구간거리', currentFares[0] + 'km', '', ''],
+      ['조회일', now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2), '', ''],
+      ['', '', '', ''],
+      ['항목', '고시 근거', '40FT (원)', '20FT (원)'],
+    ];
+    lastCalc.rows.forEach(function (r) {
+      rows.push([r.name, r.ref, (r.v40 === null ? '' : r.v40), (r.v20 === null ? '' : r.v20)]);
+    });
+    rows.push(['', '', '', '']);
+    rows.push(['※ 교량 통행료·도선료 등 실비 항목(고시 27조)과 험로·오지, 심야·공휴일 할증 등 현장 협의 사항은 별도입니다.', '', '', '']);
+    rows.push(['출처: 국토교통부 2026년 적용 화물자동차 안전운임 고시 · AMK 로지스틱스', '', '', '']);
+
+    var u8 = makeXlsx(rows);
+    var blob = new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '트럭킹예상비용_' + portSel.value + '_' + currentRegion[1] + '_' + stamp + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   });
 
   searchEl.addEventListener('input', function () {
