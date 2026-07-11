@@ -1,6 +1,6 @@
 // 내륙운송료 조회기 서비스워커 — 설치 후 오프라인 동작
 // 운임 고시 갱신 시 build_tariff_html.py가 CACHE 버전을 올려서 새 캐시로 교체된다.
-var CACHE = 'tariff-202607111736';
+var CACHE = 'tariff-202607111748';
 var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
